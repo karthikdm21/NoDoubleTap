@@ -1,5 +1,7 @@
 """Deterministic in-process response loss and bounded status reconciliation."""
 
+import hashlib
+import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -69,6 +71,19 @@ def reconcile_refund(
 ) -> Reconciliation:
     """Send once, query once after response loss. Never create a replacement key."""
     evidence = [ScenarioEvent(sequence=1, kind="refund_attempt")]
+    payload = json.dumps(request.model_dump(), sort_keys=True, separators=(",", ":"))
+    expected_hash = hashlib.sha256(payload.encode()).hexdigest()
+
+    def matches_intent(operation: Operation) -> bool:
+        # Validate both reply paths against the original action, not the reply's
+        # own payload alone. A checksum is binding evidence, not authentication.
+        return (
+            operation.operation_key == key
+            and operation.effect.operation_key == key
+            and operation.effect.request == request
+            and operation.payload_hash == expected_hash
+            and operation.status == "committed"
+        )
 
     def finish(
         outcome: Literal["committed", "unknown"],
@@ -96,10 +111,11 @@ def reconcile_refund(
             result = transport.operation(key)
         except (TimeoutError, ServiceError):
             return finish("unknown", None, (*events, "status_unresolved"), "status_unresolved")
-        # Bind the status result to this exact intent, not merely a success label.
-        if result.operation_key != key or result.effect.request != request:
+        if not matches_intent(result):
             return finish("unknown", None, (*events, "status_mismatch"), "status_mismatch")
         return finish("committed", result, (*events, "status_reconciled"), "status_reconciled")
+    if not matches_intent(result):
+        return finish("unknown", None, ("status_mismatch",), "status_mismatch")
     return finish("committed", result, ("refund_acknowledged",), "refund_acknowledged")
 
 
