@@ -19,7 +19,7 @@ The same key and payload replay the original result. Conflicting payloads or a n
 
 ## Limits of this foundation
 
-State disappears on restart or reload. Run **one worker only**: the lock serializes threads in one process, not multiple servers. There is no database transaction or durable exactly-once guarantee. Only committed operations are stored; denied attempts are not yet an operation history. A single deterministic response-loss wrapper and scripted reconciliation flow exist. No run isolation API, general fault engine, persistent recovery, LangGraph, LLM, frontend, benchmark or production authentication exists yet. Seeded approval IDs are test fixtures, not secrets or real user authorization. Use loopback only.
+State disappears on restart or reload. Run **one worker only**: the lock serializes threads in one process, not multiple servers. There is no database transaction or durable exactly-once guarantee. Only committed operations are stored; denied attempts are not yet an operation history. Two deterministic timeout demos exercise scripted recovery with the fake refund service. No run isolation API, general fault engine, persistent recovery, LangGraph, LLM, frontend, benchmark or production authentication exists yet. Seeded approval IDs are test fixtures, not secrets or real user authorization. Use loopback only.
 
 Tests examine the ledger rather than trusting a success message. They cover validation, authorization, replay, conflicts, instance isolation, concurrent replays and competing refunds exceeding the capture. These are in-process tests, not crash-recovery tests.
 
@@ -74,7 +74,29 @@ Tested on Windows with Python 3.10.0. `requirements-dev.txt` records the exact d
 
 Known dependency warning: the installed Starlette TestClient deprecates its HTTPX compatibility path. Tests currently pass with the pinned HTTPX version. The warning is intentionally visible; a future dependency update should migrate the test transport and rerun the suite.
 
-Structured JSON result and ordered event evidence are now available for the fixed demo. Next suggested milestone: a second deterministic scenario using the same report schema. Persistence and actual process-kill recovery come later.
+## Compare the two timeout demos
+
+Both commands start with a fresh **fake** balance of INR 100. Run them from the
+repository root after setup; no server, API key or database is needed.
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m agent_transaction_lab.scenario
+.\.venv\Scripts\python.exe -m agent_transaction_lab.before_execution
+```
+
+| Where the simulated timeout happens | What the caller sees on lookup | Refund attempts | Ledger effects |
+| --- | --- | ---: | ---: |
+| After the service commits | Committed: stop without sending again | 1 | 1 |
+| Before the service receives the request | Not found: retry once with the original key and payload | 2 | 1 |
+
+Compare `refund_attempts` with `ledger_effect_count` in the two JSON reports.
+Two attempts do **not** mean two refunds: each demo ends with 2500 paise refunded
+and 7500 paise remaining. A not-found reply alone does not prove nothing happened.
+The same-key retry relies on this simulator's idempotency guarantee, not on that reply.
+
+These are two independent simulations, not a restart of one transaction. For the
+full before-execution event sequence, see [Timeout before execution](docs/timeout-before-execution.md).
 
 References used for the foundation: [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/), [Pydantic strict mode](https://docs.pydantic.dev/latest/concepts/strict_mode/) and [FastAPI server startup](https://fastapi.tiangolo.com/deployment/manually/).
 
