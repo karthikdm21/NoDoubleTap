@@ -95,6 +95,11 @@ Two attempts do **not** mean two refunds: each demo ends with 2500 paise refunde
 and 7500 paise remaining. A not-found reply alone does not prove nothing happened.
 The same-key retry relies on this simulator's idempotency guarantee, not on that reply.
 
+The JSON separates the caller's `outcome` from the inspector's
+`ledger_assertions_passed`. A refund can be on the fake ledger even if the caller
+never got confirmation. Both commands still print the report in that case but
+exit with code 1; exit 0 requires a confirmed outcome **and** passing ledger checks.
+
 These are two independent simulations, not a restart of one transaction. For the
 full before-execution event sequence, see [Timeout before execution](docs/timeout-before-execution.md).
 

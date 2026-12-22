@@ -6,7 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from agent_transaction_lab.models import Operation, RefundRequest
+from agent_transaction_lab.models import Approval, Operation, RefundRequest
+from agent_transaction_lab.oracle import evaluate_ledger
 from agent_transaction_lab.repository import TransactionRepository
 from agent_transaction_lab.service import ServiceError, seeded_service
 
@@ -150,8 +151,10 @@ def run_demo() -> ScenarioReport:
     )
     result = reconcile_refund(transport, "op_demo_001", request)
     ledger = service.ledger()
+    operations = tuple(service.operation(effect.operation_key) for effect in ledger.effects)
+    integrity = evaluate_ledger(ledger, (Approval(**request.model_dump()),), operations)
     passed = (
-        result.outcome == "committed"
+        integrity.consistent
         and len(ledger.effects) == 1
         and ledger.refunded_minor == 2500
         and ledger.remaining_minor == 7500
@@ -169,11 +172,15 @@ def run_demo() -> ScenarioReport:
     )
 
 
-def main() -> None:
-    report = run_demo()
+def print_demo_result(report: ScenarioReport) -> None:
+    """Keep caller knowledge and ledger evidence separate; both must pass for exit 0."""
     print(report.model_dump_json(indent=2))
-    if not report.ledger_assertions_passed:
+    if report.outcome != "committed" or not report.ledger_assertions_passed:
         raise SystemExit(1)
+
+
+def main() -> None:
+    print_demo_result(run_demo())
 
 
 if __name__ == "__main__":

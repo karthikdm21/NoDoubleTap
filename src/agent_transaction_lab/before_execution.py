@@ -7,7 +7,12 @@ from typing import Literal
 from agent_transaction_lab.models import Approval, LedgerSnapshot, Operation, RefundRequest
 from agent_transaction_lab.oracle import evaluate_ledger
 from agent_transaction_lab.repository import TransactionRepository
-from agent_transaction_lab.scenario import Reconciliation, ScenarioEvent, ScenarioReport
+from agent_transaction_lab.scenario import (
+    Reconciliation,
+    ScenarioEvent,
+    ScenarioReport,
+    print_demo_result,
+)
 from agent_transaction_lab.service import ServiceError, seeded_service
 
 
@@ -157,10 +162,7 @@ def run_demo() -> ScenarioReport:
 
 
 def main() -> None:
-    report = run_demo()
-    print(report.model_dump_json(indent=2))
-    if not report.ledger_assertions_passed:
-        raise SystemExit(1)
+    print_demo_result(run_demo())
 
 
 if __name__ == "__main__":

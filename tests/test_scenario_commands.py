@@ -36,3 +36,36 @@ def test_fixed_demo_commands(module, scenario_id, attempts, decision):
     assert (report["ledger_effect_count"], report["refunded_minor"]) == (1, 2500)
     assert report["remaining_minor"] == 7500
     assert decision in [event["kind"] for event in report["evidence"]]
+
+
+@pytest.mark.parametrize("demo", ["scenario", "before_execution"])
+def test_unconfirmed_refund_exits_nonzero_even_when_ledger_is_correct(demo, monkeypatch, capsys):
+    # Each fault happens after the real (in-memory) commit, before confirmation reaches the caller.
+    from agent_transaction_lab import before_execution, scenario
+
+    if demo == "scenario":
+        module = scenario
+
+        class MissingStatus(scenario.ResponseLossTransport):
+            def operation(self, key):
+                super().operation(key)
+                raise TimeoutError("fixture")
+
+        monkeypatch.setattr(module, "ResponseLossTransport", MissingStatus)
+    else:
+        module = before_execution
+
+        class MissingRetryReply(before_execution.BeforeExecutionTimeoutTransport):
+            def refund(self, key, request):
+                super().refund(key, request)
+                raise TimeoutError("fixture")
+
+        monkeypatch.setattr(module, "BeforeExecutionTimeoutTransport", MissingRetryReply)
+
+    with pytest.raises(SystemExit) as stopped:
+        module.main()
+    assert stopped.value.code == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["outcome"] == "unknown"
+    assert report["ledger_assertions_passed"] is True
+    assert (report["ledger_effect_count"], report["remaining_minor"]) == (1, 7500)
