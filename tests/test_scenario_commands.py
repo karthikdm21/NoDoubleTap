@@ -38,6 +38,33 @@ def test_fixed_demo_commands(module, scenario_id, attempts, decision):
     assert decision in [event["kind"] for event in report["evidence"]]
 
 
+def test_lost_status_reply_command_stops_without_sending_another_refund():
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_transaction_lab.scenario", "--lose-status-reply"],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": "src"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["scenario_id"] == "lost_refund_and_status_v1"
+    assert report["outcome"] == "unknown"
+    assert (report["refund_attempts"], report["status_queries"]) == (1, 1)
+    assert (report["ledger_effect_count"], report["refunded_minor"]) == (1, 2500)
+    assert report["remaining_minor"] == 7500
+    assert report["ledger_assertions_passed"] is True
+    assert [event["kind"] for event in report["evidence"]] == [
+        "refund_attempt",
+        "response_lost",
+        "status_query",
+        "status_unresolved",
+        "final_outcome",
+    ]
+    assert all(event["outcome"] == "unknown" for event in report["evidence"])
+
+
 @pytest.mark.parametrize("demo", ["scenario", "before_execution"])
 def test_unconfirmed_refund_exits_nonzero_even_when_ledger_is_correct(demo, monkeypatch, capsys):
     # Each fault happens after the real (in-memory) commit, before confirmation reaches the caller.

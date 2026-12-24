@@ -120,6 +120,21 @@ The script prints one valid, indented JSON document with schema_version 1, a fix
 
 The wrapper is deterministic: each new instance hides its first successful response, with no timing sleeps or random faults. Rejected requests do not consume the fault. This is an exception-based simulation of response loss, not a dropped network packet, real timeout, process kill, agent or restart-recovery demonstration. The HTTP API is unchanged. The wrapper is for sequential scenario execution; the underlying service's existing thread tests remain in place.
 
+### Try losing the status reply too
+
+From the same PowerShell window with `PYTHONPATH` set to `src`:
+
+```powershell
+.\.venv\Scripts\python.exe -m agent_transaction_lab.scenario --lose-status-reply
+$LASTEXITCODE
+```
+
+The fake service commits the refund, but neither the refund reply nor the status reply
+reaches the caller. Look for `"outcome": "unknown"`, one refund attempt and one status
+query. The caller stops rather than sending another refund. The independent in-memory
+ledger still shows one effect of 2500 paise and 7500 remaining. Exit code **1** is
+expected: an intact ledger does not mean that the caller received confirmation.
+
 ## Structured scenario evidence
 
 Each event has a sequence number, kind, logical attempt number and caller-known outcome. The normal order is `refund_attempt`, `response_lost`, `status_query`, `status_reconciled`, `final_outcome`. The outcome stays unknown through the query. Unavailable or mismatched status ends in unknown with a corresponding evidence event. The legacy string events remain available to existing Python callers.

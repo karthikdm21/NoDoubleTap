@@ -1,7 +1,10 @@
 """Deterministic in-process response loss and bounded status reconciliation."""
 
+import argparse
 import hashlib
 import json
+import sys
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -19,8 +22,9 @@ class SimulatedResponseLost(TimeoutError):
 class ResponseLossTransport:
     """Hide the first successful refund response per instance; never alter the ledger."""
 
-    def __init__(self, service: TransactionRepository) -> None:
+    def __init__(self, service: TransactionRepository, *, lose_status_reply: bool = False) -> None:
         self.service = service
+        self.lose_status_reply = lose_status_reply
         self._lost = False
         self.refund_attempts = 0
         self.status_queries = 0
@@ -35,7 +39,10 @@ class ResponseLossTransport:
 
     def operation(self, key: str) -> Operation:
         self.status_queries += 1
-        return self.service.operation(key)
+        operation = self.service.operation(key)
+        if self.lose_status_reply:
+            raise TimeoutError("Simulated status reply lost")
+        return operation
 
 
 class ScenarioEvent(BaseModel):
@@ -125,9 +132,9 @@ class ScenarioReport(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
     schema_version: Literal[1] = 1
-    scenario_id: Literal["lost_response_after_commit_v1", "timeout_before_execution_v1"] = (
-        "lost_response_after_commit_v1"
-    )
+    scenario_id: Literal[
+        "lost_response_after_commit_v1", "timeout_before_execution_v1", "lost_refund_and_status_v1"
+    ] = "lost_response_after_commit_v1"
     outcome: Literal["committed", "unknown"]
     evidence: tuple[ScenarioEvent, ...]
     refund_attempts: int
@@ -138,10 +145,10 @@ class ScenarioReport(BaseModel):
     ledger_assertions_passed: bool
 
 
-def run_demo() -> ScenarioReport:
+def run_demo(*, lose_status_reply: bool = False) -> ScenarioReport:
     """Print deterministic evidence; use the ledger as the independent oracle."""
     service = seeded_service()
-    transport = ResponseLossTransport(service)
+    transport = ResponseLossTransport(service, lose_status_reply=lose_status_reply)
     request = RefundRequest(
         intent_id="intent_demo_001",
         payment_id="payment_demo_001",
@@ -161,6 +168,9 @@ def run_demo() -> ScenarioReport:
         and ledger.effects[0].operation_key == "op_demo_001"
     )
     return ScenarioReport(
+        scenario_id="lost_refund_and_status_v1"
+        if lose_status_reply
+        else "lost_response_after_commit_v1",
         outcome=result.outcome,
         evidence=result.evidence,
         refund_attempts=transport.refund_attempts,
@@ -179,9 +189,16 @@ def print_demo_result(report: ScenarioReport) -> None:
         raise SystemExit(1)
 
 
-def main() -> None:
-    print_demo_result(run_demo())
+def main(argv: Sequence[str] = ()) -> None:
+    parser = argparse.ArgumentParser(description="Simulate a lost refund response after commit.")
+    parser.add_argument(
+        "--lose-status-reply",
+        action="store_true",
+        help="Also hide the status reply: the caller stops with an unknown outcome (exit 1).",
+    )
+    args = parser.parse_args(argv)
+    print_demo_result(run_demo(lose_status_reply=args.lose_status_reply))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
