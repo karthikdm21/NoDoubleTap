@@ -56,7 +56,8 @@ def recover_before_execution_timeout(
 
     def matches(op: Operation) -> bool:
         return (
-            op.operation_key == key
+            op.status == "committed"
+            and op.operation_key == key
             and op.effect.operation_key == key
             and op.effect.request == request
             and op.payload_hash == digest

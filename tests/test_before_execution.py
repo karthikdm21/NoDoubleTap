@@ -209,3 +209,36 @@ def test_retry_acknowledgement_mismatch_is_not_reported_as_success():
     assert result.evidence[-2].kind == "status_mismatch"
     assert (transport.refund_attempts, transport.status_queries) == (2, 1)
     assert len(service.ledger().effects) == 1
+
+
+@pytest.mark.parametrize(
+    ("reply_path", "expected_attempts", "expected_queries"),
+    [("first_send", 1, 0), ("status_check", 1, 1), ("retry", 2, 1)],
+)
+def test_pending_reply_is_not_confirmation(reply_path, expected_attempts, expected_queries):
+    class PendingReply(BeforeExecutionTimeoutTransport):
+        def refund(self, key, payload):
+            if reply_path == "first_send":
+                self.refund_attempts += 1
+                op = self.service.refund(key, payload)
+            else:
+                op = super().refund(key, payload)
+            return op.model_copy(update={"status": "pending"})
+
+        def operation(self, key):
+            op = super().operation(key)
+            return op.model_copy(update={"status": "pending"})
+
+    service = seeded_service()
+    if reply_path == "status_check":
+        service.refund("stable_key", request())
+    transport = PendingReply(service)
+    result = recover_before_execution_timeout(transport, "stable_key", request())
+    assert result.outcome == "unknown" and result.operation is None
+    assert result.events[-2:] == ("status_mismatch", "final_outcome")
+    assert (transport.refund_attempts, transport.status_queries) == (
+        expected_attempts,
+        expected_queries,
+    )
+    assert service.ledger().refunded_minor == 2500
+    assert len(service.ledger().effects) == 1

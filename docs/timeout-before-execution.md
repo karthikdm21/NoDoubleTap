@@ -11,8 +11,9 @@ request cannot commit; a test deliberately hides an already committed status and
 checks that service idempotency still prevents a second effect. An unavailable
 status stays unknown without retry. A matching committed status needs no retry.
 
-Any accepted response must match the original key, effect key, full request and
-canonical payload hash. A mismatched status/acknowledgement stays unknown. A lost
+A reply must explicitly report committed status and match the original key, effect
+key, full request and canonical payload hash. A pending reply is not confirmation,
+even when every identifier matches. A mismatched status/acknowledgement stays unknown. A lost
 retry response ends unknown with `retry_exhausted`, even if the actual ledger has
 one effect. Service rejections propagate instead of becoming success. Full denied
 scenario reporting remains separate future work.
