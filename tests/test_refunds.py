@@ -73,6 +73,21 @@ def test_unknown_payment_operation_and_missing_key(client):
     assert client.get("/sim/ledger").json()["effects"] == []
 
 
+@pytest.mark.parametrize("key", ["typo.key", "k" * 81])
+def test_malformed_operation_key_is_invalid_not_missing(client, key):
+    assert send(client, key=key).status_code == 422
+    assert client.get(f"/sim/operations/{key}").status_code == 422
+    assert client.get("/sim/ledger").json()["effects"] == []
+
+
+def test_largest_valid_operation_key_changes_from_missing_to_found(client):
+    key = "aB-_" * 20
+    assert client.get(f"/sim/operations/{key}").status_code == 404
+    response = send(client, key=key)
+    assert response.status_code == 200
+    assert client.get(f"/sim/operations/{key}").json() == response.json()
+
+
 def test_app_instances_start_with_independent_ledgers(client):
     send(client)
     with TestClient(create_app()) as other:

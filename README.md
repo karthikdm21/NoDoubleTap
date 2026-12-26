@@ -12,8 +12,10 @@ Routes:
 | --- | --- | --- |
 | GET | `/health` | Identify the running simulation |
 | POST | `/sim/refunds` | Submit the seeded fake refund with an `Idempotency-Key` header |
-| GET | `/sim/operations/{key}` | Read a committed operation; unknown keys return 404 |
+| GET | `/sim/operations/{key}` | Read a committed operation; a valid key with no record returns 404 |
 | GET | `/sim/ledger` | Inspect actual in-memory effects and remaining balance |
+
+The refund header and status lookup both accept keys of 1 to 80 characters: ASCII letters, digits, underscores or hyphens. A malformed key such as `typo.key` returns 422. A valid key with no record returns 404.
 
 The same key and payload replay the original result. Conflicting payloads or a new key for an already committed intent return 409. Seeded approval must match the exact request; denied requests return 403. Invalid fields return 422, and unknown payments return 404.
 

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 
-from agent_transaction_lab.models import LedgerSnapshot, Operation, RefundRequest
+from agent_transaction_lab.models import Identifier, LedgerSnapshot, Operation, RefundRequest
 from agent_transaction_lab.repository import TransactionRepository
 from agent_transaction_lab.service import ServiceError, seeded_service
 
@@ -25,14 +25,12 @@ def create_app(repository: TransactionRepository | None = None) -> FastAPI:
     @app.post("/sim/refunds", response_model=Operation)
     def refund(
         request: RefundRequest,
-        idempotency_key: Annotated[
-            str, Header(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
-        ],
+        idempotency_key: Annotated[Identifier, Header()],
     ) -> Operation:
         return service.refund(idempotency_key, request)
 
     @app.get("/sim/operations/{key}", response_model=Operation)
-    def operation(key: str) -> Operation:
+    def operation(key: Identifier) -> Operation:
         return service.operation(key)
 
     @app.get("/sim/ledger", response_model=LedgerSnapshot)
