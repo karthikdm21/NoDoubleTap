@@ -96,3 +96,46 @@ def test_unconfirmed_refund_exits_nonzero_even_when_ledger_is_correct(demo, monk
     assert report["outcome"] == "unknown"
     assert report["ledger_assertions_passed"] is True
     assert (report["ledger_effect_count"], report["remaining_minor"]) == (1, 7500)
+
+
+def test_lost_retry_reply_command_stops_at_two_attempts():
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_transaction_lab.before_execution", "--lose-retry-reply"],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": "src"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["scenario_id"] == "timeout_before_execution_lost_retry_reply_v1"
+    assert report["outcome"] == "unknown"
+    assert (report["refund_attempts"], report["status_queries"]) == (2, 1)
+    assert (report["ledger_effect_count"], report["refunded_minor"]) == (1, 2500)
+    assert report["remaining_minor"] == 7500 and report["ledger_assertions_passed"]
+    assert [e["kind"] for e in report["evidence"]] == [
+        "refund_attempt",
+        "response_lost",
+        "status_query",
+        "status_not_found",
+        "refund_attempt",
+        "response_lost",
+        "retry_exhausted",
+        "final_outcome",
+    ]
+    assert [e["attempt"] for e in report["evidence"]] == [1, 1, 1, 1, 2, 2, 2, 2]
+    assert all(e["outcome"] == "unknown" for e in report["evidence"])
+
+
+def test_before_execution_command_rejects_misspelled_option():
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_transaction_lab.before_execution", "--lose-rettry-reply"],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": "src"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert not result.stdout and "unrecognized arguments" in result.stderr

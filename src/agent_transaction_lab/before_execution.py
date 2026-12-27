@@ -1,7 +1,10 @@
 """Deterministic before-execution timeout; bounded same-key scripted recovery."""
 
+import argparse
 import hashlib
 import json
+import sys
+from collections.abc import Sequence
 from typing import Literal
 
 from agent_transaction_lab.models import Approval, LedgerSnapshot, Operation, RefundRequest
@@ -23,8 +26,9 @@ class SimulatedBeforeExecutionTimeout(TimeoutError):
 class BeforeExecutionTimeoutTransport:
     """Suppress the first refund before touching the service; fresh instance per run."""
 
-    def __init__(self, service: TransactionRepository) -> None:
+    def __init__(self, service: TransactionRepository, *, lose_retry_reply: bool = False) -> None:
         self.service = service
+        self.lose_retry_reply = lose_retry_reply
         self.refund_attempts = 0
         self.status_queries = 0
 
@@ -32,7 +36,10 @@ class BeforeExecutionTimeoutTransport:
         self.refund_attempts += 1
         if self.refund_attempts == 1:
             raise SimulatedBeforeExecutionTimeout("Simulated timeout before service execution")
-        return self.service.refund(key, request)
+        result = self.service.refund(key, request)
+        if self.lose_retry_reply and self.refund_attempts == 2:
+            raise TimeoutError("Simulated loss of the retry reply after commit")
+        return result
 
     def operation(self, key: str) -> Operation:
         self.status_queries += 1
@@ -127,9 +134,9 @@ def recover_before_execution_timeout(
     )
 
 
-def run_demo() -> ScenarioReport:
+def run_demo(*, lose_retry_reply: bool = False) -> ScenarioReport:
     service = seeded_service()
-    transport = BeforeExecutionTimeoutTransport(service)
+    transport = BeforeExecutionTimeoutTransport(service, lose_retry_reply=lose_retry_reply)
     request = RefundRequest(
         intent_id="intent_demo_001",
         payment_id="payment_demo_001",
@@ -150,7 +157,9 @@ def run_demo() -> ScenarioReport:
         and ledger.effects[0].operation_key == "op_demo_001"
     )
     return ScenarioReport(
-        scenario_id="timeout_before_execution_v1",
+        scenario_id="timeout_before_execution_lost_retry_reply_v1"
+        if lose_retry_reply
+        else "timeout_before_execution_v1",
         outcome=result.outcome,
         evidence=result.evidence,
         refund_attempts=transport.refund_attempts,
@@ -162,9 +171,18 @@ def run_demo() -> ScenarioReport:
     )
 
 
-def main() -> None:
-    print_demo_result(run_demo())
+def main(argv: Sequence[str] = ()) -> None:
+    parser = argparse.ArgumentParser(
+        description="Simulate a timeout before the first refund executes.", allow_abbrev=False
+    )
+    parser.add_argument(
+        "--lose-retry-reply",
+        action="store_true",
+        help="Hide the retry reply after commit; exit 1 with an unknown outcome.",
+    )
+    args = parser.parse_args(argv)
+    print_demo_result(run_demo(lose_retry_reply=args.lose_retry_reply))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

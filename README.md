@@ -102,8 +102,15 @@ The JSON separates the caller's `outcome` from the inspector's
 never got confirmation. Both commands still print the report in that case but
 exit with code 1; exit 0 requires a confirmed outcome **and** passing ledger checks.
 
-These are two independent simulations, not a restart of one transaction. For the
-full before-execution event sequence, see [Timeout before execution](docs/timeout-before-execution.md).
+These are two independent simulations, not a restart of one transaction. To see
+what happens when the retry commits but its reply is lost, add the optional flag:
+
+```powershell
+.\.venv\Scripts\python.exe -m agent_transaction_lab.before_execution --lose-retry-reply
+```
+
+Exit 1 is expected; the two attempts still create just one fake refund. See
+[Timeout before execution](docs/timeout-before-execution.md).
 
 References used for the foundation: [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/), [Pydantic strict mode](https://docs.pydantic.dev/latest/concepts/strict_mode/) and [FastAPI server startup](https://fastapi.tiangolo.com/deployment/manually/).
 

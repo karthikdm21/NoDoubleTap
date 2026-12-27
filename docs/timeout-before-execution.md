@@ -3,7 +3,7 @@
 `before_execution.py` adds one fixed scenario. A fresh
 `BeforeExecutionTimeoutTransport` raises an exception on its first refund attempt
 before calling the simulated service. Tests verify no operation/effect exists at
-that boundary. Subsequent calls reach the existing service unchanged.
+that boundary. Subsequent calls reach the existing service. By default their replies are delivered.
 
 The scripted recovery policy sends once, queries the same key, then permits at
 most one same-key/same-payload retry after a 404. Not-found does not prove an earlier
@@ -30,6 +30,21 @@ refund attempts, one status query, one effect of 2500 and 7500 remaining. The fi
 five events retain outcome unknown: refund attempt, response lost, status query,
 status not found and retry attempt. The acknowledged result and final outcome then
 become committed. Sequence numbers express order, not elapsed time.
+
+### When the retry succeeds but its reply is lost
+
+Run the same command with the optional fault enabled:
+
+```powershell
+.\.venv\Scripts\python.exe -m agent_transaction_lab.before_execution --lose-retry-reply
+$LASTEXITCODE
+```
+
+The first request never reaches the fake service. The status lookup returns 404.
+The retry then commits, but its reply does not reach the caller. The caller stops
+with `retry_exhausted` instead of sending a third request. Expect two attempts,
+one lookup, `outcome: unknown` and exit code **1**. Independently, the ledger shows
+one effect of 2500 paise and 7500 remaining. The fault is simulated in memory.
 
 The report's field shape/schema_version remains 1. The existing after-commit ID,
 default demo and command retain their behavior. The scenario-ID allowlist now also

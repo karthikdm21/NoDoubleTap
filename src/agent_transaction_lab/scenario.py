@@ -133,7 +133,10 @@ class ScenarioReport(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     schema_version: Literal[1] = 1
     scenario_id: Literal[
-        "lost_response_after_commit_v1", "timeout_before_execution_v1", "lost_refund_and_status_v1"
+        "lost_response_after_commit_v1",
+        "timeout_before_execution_v1",
+        "lost_refund_and_status_v1",
+        "timeout_before_execution_lost_retry_reply_v1",
     ] = "lost_response_after_commit_v1"
     outcome: Literal["committed", "unknown"]
     evidence: tuple[ScenarioEvent, ...]
