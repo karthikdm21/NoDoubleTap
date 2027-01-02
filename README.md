@@ -119,6 +119,24 @@ only the inspector can see that all 10000 paise remain. See
 
 References used for the foundation: [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/), [Pydantic strict mode](https://docs.pydantic.dev/latest/concepts/strict_mode/) and [FastAPI server startup](https://fastapi.tiangolo.com/deployment/manually/).
 
+## Run the offline scenario matrix
+
+Run all seven fixed simulated cases in one command:
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m agent_transaction_lab.matrix
+.\.venv\Scripts\python.exe -m agent_transaction_lab.matrix --json
+```
+
+Five cases use the in-memory service and two use disposable SQLite files.
+The report compares each caller outcome, send and lookup count, actual effect
+count and balance to fixed expectations. A correctly reported unknown outcome
+can be a PASS; it does not mean the refund was confirmed. Expect seven passing
+cases, including three unknown caller outcomes. Exit 1 means at least one
+case failed. This is reproducible fixture coverage, not a model-accuracy,
+latency or production reliability benchmark.
+
 ## Restart a fake refund worker
 
 The optional local SQLite experiment starts a real child process that exits
