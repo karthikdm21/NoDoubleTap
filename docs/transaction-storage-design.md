@@ -167,7 +167,9 @@ prove PostgreSQL syntax/constraints, concurrent locks, rollback, crash safety or
 restart durability. Four opt-in tests are prepared for replay/reopen, competing
 refunds, key/payload/seed conflicts and database rollback. Additional direct mutation,
 cross-run and deferred-effect constraint tests remain due with live integration.
-Actual process-kill/checkpoint evidence remains a separate subsequent milestone.
+The separate [local SQLite restart experiment](restart-demo.md) demonstrates two
+controlled process exits and fresh-process recovery using disposable fake data. It
+does not validate this PostgreSQL adapter, actual worker kills or agent checkpoints.
 
 Runtime grant review must account for row locking: PostgreSQL requires UPDATE
 privilege on at least one column for SELECT FOR UPDATE/SHARE. The proposed narrow

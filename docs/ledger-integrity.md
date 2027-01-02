@@ -18,9 +18,9 @@ This report must not be used as a completion-rate or agent-correctness score alo
 
 The caller must collect all inputs independently from authoritative storage in a
 coherent transaction/snapshot and one run/payment scope. The evaluator does not
-establish that a supplied snapshot is complete or came from a database. The existing
-demo is not rewired to this evaluator yet; its independent database collector and
-run-scoped integration are still pending. Agent messages, trace events and
+establish that a supplied snapshot is complete or came from a database. The fixed in-memory timeout demos and the local SQLite restart experiment use
+this evaluator. A general PostgreSQL collector and run-scoped integration remain
+pending. Agent messages, trace events and
 checkpoint state must not be substituted for missing service evidence.
 
 Run `python -m pytest tests/test_oracle.py` in the configured project environment.

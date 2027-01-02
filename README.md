@@ -21,7 +21,7 @@ The same key and payload replay the original result. Conflicting payloads or a n
 
 ## Limits of this foundation
 
-State disappears on restart or reload. Run **one worker only**: the lock serializes threads in one process, not multiple servers. There is no database transaction or durable exactly-once guarantee. Only committed operations are stored; denied attempts are not yet an operation history. Two deterministic timeout demos exercise scripted recovery with the fake refund service. No run isolation API, general fault engine, persistent recovery, LangGraph, LLM, frontend, benchmark or production authentication exists yet. Seeded approval IDs are test fixtures, not secrets or real user authorization. Use loopback only.
+Default HTTP state disappears on restart or reload. Run **one worker only**: the lock serializes threads in one process, not multiple servers. The HTTP service has no database transaction or durable exactly-once guarantee. Only committed operations are stored; denied attempts are not yet an operation history. Scripted timeout demos use the in-memory fake refund service. A separate disposable SQLite experiment tests two worker-exit/recovery cases; it does not add persistence to HTTP or validate PostgreSQL. No run isolation API, general fault engine, LangGraph, hosted LLM, frontend or production authentication exists yet. Seeded approval IDs are test fixtures, not secrets or real user authorization. Use loopback only.
 
 Tests examine the ledger rather than trusting a success message. They cover validation, authorization, replay, conflicts, instance isolation, concurrent replays and competing refunds exceeding the capture. These are in-process tests, not crash-recovery tests.
 
@@ -118,6 +118,23 @@ only the inspector can see that all 10000 paise remain. See
 [Timeout before execution](docs/timeout-before-execution.md).
 
 References used for the foundation: [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/), [Pydantic strict mode](https://docs.pydantic.dev/latest/concepts/strict_mode/) and [FastAPI server startup](https://fastapi.tiangolo.com/deployment/manually/).
+
+## Restart a fake refund worker
+
+The optional local SQLite experiment starts a real child process that exits
+without a receipt before or after its transaction commits. A fresh process
+recovers using the same persisted approved operation key.
+
+```powershell
+$env:PYTHONPATH = 'src'
+.\.venv\Scripts\python.exe -m agent_transaction_lab.restart_demo --fault before-commit
+.\.venv\Scripts\python.exe -m agent_transaction_lab.restart_demo --fault after-commit
+```
+
+Before commit: zero effects after the first process exits; one retry yields
+one effect. After commit: one effect already exists; the recovery process
+does not resend. Both end with 2500 paise refunded and 7500 remaining.
+See [Local restart experiment](docs/restart-demo.md) for limitations.
 
 ## Response lost after commit scenario
 

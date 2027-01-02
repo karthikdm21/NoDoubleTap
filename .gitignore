@@ -21,3 +21,5 @@ htmlcov/
 *.key
 credentials*.json
 ~$*.docx
+
+.ndt-demo-*/
