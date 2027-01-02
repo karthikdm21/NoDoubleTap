@@ -109,7 +109,12 @@ what happens when the retry commits but its reply is lost, add the optional flag
 .\.venv\Scripts\python.exe -m agent_transaction_lab.before_execution --lose-retry-reply
 ```
 
-Exit 1 is expected; the two attempts still create just one fake refund. See
+Exit 1 is expected; the two attempts still create just one fake refund.
+
+To see an unknown outcome with **no refund**, use `--status-unavailable` instead of
+`--lose-retry-reply` in the same command.
+The first send never executes and the lookup times out. The caller stops without retrying;
+only the inspector can see that all 10000 paise remain. See
 [Timeout before execution](docs/timeout-before-execution.md).
 
 References used for the foundation: [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/), [Pydantic strict mode](https://docs.pydantic.dev/latest/concepts/strict_mode/) and [FastAPI server startup](https://fastapi.tiangolo.com/deployment/manually/).

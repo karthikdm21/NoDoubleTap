@@ -139,3 +139,48 @@ def test_before_execution_command_rejects_misspelled_option():
     )
     assert result.returncode == 2
     assert not result.stdout and "unrecognized arguments" in result.stderr
+
+
+def test_unavailable_lookup_before_execution_leaves_the_entire_fake_balance():
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_transaction_lab.before_execution", "--status-unavailable"],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": "src"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 1
+    report = json.loads(result.stdout)
+    assert report["scenario_id"] == "timeout_before_execution_status_unavailable_v1"
+    assert report["outcome"] == "unknown"
+    assert (report["refund_attempts"], report["status_queries"]) == (1, 1)
+    assert (report["ledger_effect_count"], report["refunded_minor"]) == (0, 0)
+    assert report["remaining_minor"] == 10000 and report["ledger_assertions_passed"]
+    assert [event["kind"] for event in report["evidence"]] == [
+        "refund_attempt",
+        "response_lost",
+        "status_query",
+        "status_unresolved",
+        "final_outcome",
+    ]
+    assert all(e["attempt"] == 1 and e["outcome"] == "unknown" for e in report["evidence"])
+
+
+def test_unavailable_lookup_and_lost_retry_reply_are_mutually_exclusive():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "agent_transaction_lab.before_execution",
+            "--status-unavailable",
+            "--lose-retry-reply",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": "src"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert not result.stdout and "not allowed with argument" in result.stderr

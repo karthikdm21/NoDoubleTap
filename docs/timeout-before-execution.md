@@ -31,6 +31,19 @@ five events retain outcome unknown: refund attempt, response lost, status query,
 status not found and retry attempt. The acknowledged result and final outcome then
 become committed. Sequence numbers express order, not elapsed time.
 
+### When no status is available
+
+```powershell
+.\.venv\Scripts\python.exe -m agent_transaction_lab.before_execution --status-unavailable
+```
+
+The first send never reaches the fake service and the lookup times out instead of
+returning a 404. The caller stops: one send, one lookup, no retry, exit code 1.
+The independent inspector sees zero effects and 10000 paise remaining. Compare this
+with the after-commit demo's `--lose-status-reply`: the caller also reports
+`unknown` there, but the fake ledger has one refund. A missing answer tells the
+caller neither that a refund happened nor that it is safe to try again.
+
 ### When the retry succeeds but its reply is lost
 
 Run the same command with the optional fault enabled:

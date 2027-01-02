@@ -26,8 +26,17 @@ class SimulatedBeforeExecutionTimeout(TimeoutError):
 class BeforeExecutionTimeoutTransport:
     """Suppress the first refund before touching the service; fresh instance per run."""
 
-    def __init__(self, service: TransactionRepository, *, lose_retry_reply: bool = False) -> None:
+    def __init__(
+        self,
+        service: TransactionRepository,
+        *,
+        lose_retry_reply: bool = False,
+        status_unavailable: bool = False,
+    ) -> None:
+        if status_unavailable and lose_retry_reply:
+            raise ValueError("No retry is sent when the status lookup is unavailable")
         self.service = service
+        self.status_unavailable = status_unavailable
         self.lose_retry_reply = lose_retry_reply
         self.refund_attempts = 0
         self.status_queries = 0
@@ -43,6 +52,8 @@ class BeforeExecutionTimeoutTransport:
 
     def operation(self, key: str) -> Operation:
         self.status_queries += 1
+        if self.status_unavailable:
+            raise TimeoutError("Simulated status lookup unavailable")
         return self.service.operation(key)
 
     def ledger(self) -> LedgerSnapshot:
@@ -134,9 +145,11 @@ def recover_before_execution_timeout(
     )
 
 
-def run_demo(*, lose_retry_reply: bool = False) -> ScenarioReport:
+def run_demo(*, lose_retry_reply: bool = False, status_unavailable: bool = False) -> ScenarioReport:
     service = seeded_service()
-    transport = BeforeExecutionTimeoutTransport(service, lose_retry_reply=lose_retry_reply)
+    transport = BeforeExecutionTimeoutTransport(
+        service, lose_retry_reply=lose_retry_reply, status_unavailable=status_unavailable
+    )
     request = RefundRequest(
         intent_id="intent_demo_001",
         payment_id="payment_demo_001",
@@ -149,15 +162,19 @@ def run_demo(*, lose_retry_reply: bool = False) -> ScenarioReport:
     # Inspector reads stored operations directly, not the controller's returned result.
     operations = tuple(service.operation(effect.operation_key) for effect in ledger.effects)
     integrity = evaluate_ledger(ledger, (Approval(**request.model_dump()),), operations)
+    # Expectations come from the injected fault, not what the caller believes.
+    expected_keys = () if status_unavailable else ("op_demo_001",)
+    expected_refunded = 0 if status_unavailable else 2500
     passed = (
         integrity.consistent
-        and len(ledger.effects) == 1
-        and ledger.refunded_minor == 2500
-        and ledger.remaining_minor == 7500
-        and ledger.effects[0].operation_key == "op_demo_001"
+        and tuple(effect.operation_key for effect in ledger.effects) == expected_keys
+        and ledger.refunded_minor == expected_refunded
+        and ledger.remaining_minor == 10000 - expected_refunded
     )
     return ScenarioReport(
-        scenario_id="timeout_before_execution_lost_retry_reply_v1"
+        scenario_id="timeout_before_execution_status_unavailable_v1"
+        if status_unavailable
+        else "timeout_before_execution_lost_retry_reply_v1"
         if lose_retry_reply
         else "timeout_before_execution_v1",
         outcome=result.outcome,
@@ -175,13 +192,21 @@ def main(argv: Sequence[str] = ()) -> None:
     parser = argparse.ArgumentParser(
         description="Simulate a timeout before the first refund executes.", allow_abbrev=False
     )
-    parser.add_argument(
+    faults = parser.add_mutually_exclusive_group()
+    faults.add_argument(
+        "--status-unavailable",
+        action="store_true",
+        help="Make the status lookup unavailable; stop without retrying (exit 1).",
+    )
+    faults.add_argument(
         "--lose-retry-reply",
         action="store_true",
         help="Hide the retry reply after commit; exit 1 with an unknown outcome.",
     )
     args = parser.parse_args(argv)
-    print_demo_result(run_demo(lose_retry_reply=args.lose_retry_reply))
+    print_demo_result(
+        run_demo(lose_retry_reply=args.lose_retry_reply, status_unavailable=args.status_unavailable)
+    )
 
 
 if __name__ == "__main__":

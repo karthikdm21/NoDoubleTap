@@ -131,6 +131,17 @@ def test_mismatched_status_never_authorizes_another_dispatch(corruption):
     assert len(service.ledger().effects) == 1
 
 
+def test_unavailable_lookup_does_not_disprove_an_existing_commit():
+    service = seeded_service()
+    previous = service.refund("stable_key", request())
+    transport = BeforeExecutionTimeoutTransport(service, status_unavailable=True)
+    result = recover_before_execution_timeout(transport, "stable_key", request())
+    assert result.outcome == "unknown" and result.operation is None
+    assert result.evidence[-2].kind == "status_unresolved"
+    assert (transport.refund_attempts, transport.status_queries) == (1, 1)
+    assert service.ledger().effects == (previous.effect,)
+
+
 def test_existing_committed_status_reconciles_without_a_second_send():
     service = seeded_service()
     previous = service.refund("stable_key", request())
